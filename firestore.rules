@@ -1,0 +1,387 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    // Global safety net: default deny everything
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    // -------------------------------------------------------------------------
+    // Core Helpers
+    // -------------------------------------------------------------------------
+    function isValidId(id) {
+      return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function isValidTrackingKey(key) {
+      return key is string && key.size() == 64 && key.matches('^[a-f0-9]+$');
+    }
+
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isVerifiedUser() {
+      return isSignedIn() && request.auth.token.email_verified == true;
+    }
+
+    function isAdmin() {
+      return isVerifiedUser() && (
+        request.auth.token.email == 'adeemdm1702@gmail.com' ||
+        exists(/databases/$(database)/documents/admins/$(request.auth.uid))
+      );
+    }
+
+    function isValidOrderStatus(status) {
+      return status is string && status in [
+        'received',
+        'confirmed',
+        'pending_processing',
+        'preparing',
+        'shipped',
+        'delivered',
+        'cancelled'
+      ];
+    }
+
+    function isValidItemsList(items) {
+      return items is list
+        && items.size() >= 1
+        && items.size() <= 30
+        && items[0] is map
+        && items[0].keys().hasAll(['dishId', 'dishName', 'quantity', 'unitPrice'])
+        && items[0].keys().hasOnly(['dishId', 'dishName', 'quantity', 'unitPrice'])
+        && items[0].dishId is string && items[0].dishId.size() <= 128
+        && items[0].dishName is string && items[0].dishName.size() >= 1 && items[0].dishName.size() <= 80
+        && items[0].quantity is int && items[0].quantity >= 1 && items[0].quantity <= 50
+        && items[0].unitPrice is number && items[0].unitPrice > 0 && items[0].unitPrice <= 1000000;
+    }
+
+    // -------------------------------------------------------------------------
+    // Validation Blueprints
+    // -------------------------------------------------------------------------
+    function isValidCategory(data) {
+      return data.keys().hasAll(['name', 'sortOrder', 'isActive', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['name', 'description', 'sortOrder', 'isActive', 'createdAt', 'updatedAt'])
+        && data.name is string && data.name.size() >= 2 && data.name.size() <= 60
+        && (!('description' in data) || (data.description is string && data.description.size() <= 200))
+        && data.sortOrder is number && data.sortOrder >= 0 && data.sortOrder <= 1000
+        && data.isActive is bool
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidDish(data) {
+      return data.keys().hasAll([
+          'categoryId', 'name', 'description', 'price', 'imageUrl',
+          'isAvailable', 'hideWhenUnavailable', 'featured', 'createdAt', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'categoryId', 'name', 'description', 'price', 'imageUrl',
+          'isAvailable', 'hideWhenUnavailable', 'featured', 'createdAt', 'updatedAt'
+        ])
+        && isValidId(data.categoryId)
+        && data.name is string && data.name.size() >= 2 && data.name.size() <= 80
+        && data.description is string && data.description.size() <= 350
+        && data.price is number && data.price > 0 && data.price <= 1000000
+        && data.imageUrl is string && data.imageUrl.size() <= 120000
+        && data.isAvailable is bool
+        && data.hideWhenUnavailable is bool
+        && data.featured is bool
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidDeliveryZone(data) {
+      return data.keys().hasAll(['municipalityName', 'deliveryFee', 'isActive', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['municipalityName', 'deliveryFee', 'isActive', 'estimatedMinutes', 'createdAt', 'updatedAt'])
+        && data.municipalityName is string && data.municipalityName.size() >= 2 && data.municipalityName.size() <= 80
+        && data.deliveryFee is number && data.deliveryFee >= 0 && data.deliveryFee <= 100000
+        && data.isActive is bool
+        && (!('estimatedMinutes' in data) || (data.estimatedMinutes is string && data.estimatedMinutes.size() <= 40))
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidOrder(data) {
+      return data.keys().hasAll([
+          'orderNumber', 'trackingKey', 'customerName', 'customerPhone', 'normalizedPhone',
+          'municipalityId', 'municipalityName', 'address', 'notes', 'items',
+          'subtotal', 'deliveryFee', 'total', 'status', 'adminNote', 'createdAt', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'orderNumber', 'trackingKey', 'customerName', 'customerPhone', 'normalizedPhone',
+          'municipalityId', 'municipalityName', 'address', 'notes', 'items',
+          'subtotal', 'deliveryFee', 'total', 'status', 'adminNote', 'createdAt', 'updatedAt'
+        ])
+        && data.orderNumber is string && data.orderNumber.size() >= 8 && data.orderNumber.size() <= 32
+        && data.orderNumber.matches('^RYN-[A-Z0-9\\-]+$')
+        && isValidTrackingKey(data.trackingKey)
+        && data.customerName is string && data.customerName.size() >= 2 && data.customerName.size() <= 80
+        && data.customerPhone is string && data.customerPhone.size() >= 8 && data.customerPhone.size() <= 24
+        && data.normalizedPhone is string && data.normalizedPhone.size() >= 8 && data.normalizedPhone.size() <= 20
+        && data.normalizedPhone.matches('^[0-9]+$')
+        && isValidId(data.municipalityId)
+        && data.municipalityName is string && data.municipalityName.size() >= 2 && data.municipalityName.size() <= 80
+        && data.address is string && data.address.size() >= 4 && data.address.size() <= 300
+        && data.notes is string && data.notes.size() <= 400
+        && isValidItemsList(data.items)
+        && data.subtotal is number && data.subtotal > 0 && data.subtotal <= 5000000
+        && data.deliveryFee is number && data.deliveryFee >= 0 && data.deliveryFee <= 100000
+        && data.total is number && data.total == (data.subtotal + data.deliveryFee)
+        && isValidOrderStatus(data.status)
+        && data.adminNote is string && data.adminNote.size() <= 250
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidOrderTracking(data) {
+      return data.keys().hasAll([
+          'orderId', 'orderNumber', 'municipalityName', 'items',
+          'subtotal', 'deliveryFee', 'total', 'status', 'statusNote',
+          'createdAt', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'orderId', 'orderNumber', 'municipalityName', 'items',
+          'subtotal', 'deliveryFee', 'total', 'status', 'statusNote',
+          'createdAt', 'updatedAt'
+        ])
+        && isValidId(data.orderId)
+        && data.orderNumber is string && data.orderNumber.size() >= 8 && data.orderNumber.size() <= 32
+        && data.orderNumber.matches('^RYN-[A-Z0-9\\-]+$')
+        && data.municipalityName is string && data.municipalityName.size() >= 2 && data.municipalityName.size() <= 80
+        && isValidItemsList(data.items)
+        && data.subtotal is number && data.subtotal > 0 && data.subtotal <= 5000000
+        && data.deliveryFee is number && data.deliveryFee >= 0 && data.deliveryFee <= 100000
+        && data.total is number && data.total == (data.subtotal + data.deliveryFee)
+        && isValidOrderStatus(data.status)
+        && data.statusNote is string && data.statusNote.size() <= 250
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidRestaurantSettings(data) {
+      return data.keys().hasAll([
+          'isDeliveryOpen', 'openingHours', 'phonePrimary',
+          'phoneWhatsapp', 'announcement', 'galleryImages', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'isDeliveryOpen', 'openingHours', 'phonePrimary',
+          'phoneWhatsapp', 'announcement', 'galleryImages', 'updatedAt'
+        ])
+        && data.isDeliveryOpen is bool
+        && data.openingHours is string && data.openingHours.size() <= 120
+        && data.phonePrimary is string && data.phonePrimary.size() <= 30
+        && data.phoneWhatsapp is string && data.phoneWhatsapp.size() <= 30
+        && data.announcement is string && data.announcement.size() <= 220
+        && data.galleryImages is list && data.galleryImages.size() <= 12
+        && (data.galleryImages.size() == 0 || (data.galleryImages[0] is string && data.galleryImages[0].size() <= 120000))
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidTestimonial(data) {
+      return data.keys().hasAll([
+          'customerName', 'customerArea', 'dishOrdered', 'rating',
+          'comment', 'isPublished', 'createdAt', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'customerName', 'customerArea', 'dishOrdered', 'rating',
+          'comment', 'isPublished', 'createdAt', 'updatedAt'
+        ])
+        && data.customerName is string && data.customerName.size() >= 2 && data.customerName.size() <= 60
+        && data.customerArea is string && data.customerArea.size() <= 60
+        && data.dishOrdered is string && data.dishOrdered.size() <= 80
+        && data.rating is int && data.rating >= 1 && data.rating <= 5
+        && data.comment is string && data.comment.size() >= 5 && data.comment.size() <= 450
+        && data.isPublished is bool
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidAdminUser(data) {
+      return data.keys().hasAll(['email', 'role', 'createdAt'])
+        && data.keys().hasOnly(['email', 'role', 'createdAt'])
+        && data.email is string && data.email.size() >= 5 && data.email.size() <= 160
+        && data.role == 'admin'
+        && data.createdAt is timestamp;
+    }
+
+    // -------------------------------------------------------------------------
+    // Collection Rules
+    // -------------------------------------------------------------------------
+
+    // 1. Food Menu Categories (public read, admin write)
+    match /categories/{categoryId} {
+      allow get: if isValidId(categoryId);
+      allow list: if true;
+      allow create: if isAdmin()
+        && isValidId(categoryId)
+        && isValidCategory(incoming())
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+      allow update: if isAdmin()
+        && isValidId(categoryId)
+        && isValidCategory(incoming())
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && incoming().diff(existing()).affectedKeys().hasOnly(['name', 'description', 'sortOrder', 'isActive', 'updatedAt']);
+      allow delete: if isAdmin() && isValidId(categoryId);
+    }
+
+    // 2. Food Menu Dishes (public read, admin write)
+    match /dishes/{dishId} {
+      allow get: if isValidId(dishId);
+      allow list: if true;
+      allow create: if isAdmin()
+        && isValidId(dishId)
+        && isValidDish(incoming())
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time
+        && exists(/databases/$(database)/documents/categories/$(incoming().categoryId));
+      allow update: if isAdmin()
+        && isValidId(dishId)
+        && isValidDish(incoming())
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && incoming().diff(existing()).affectedKeys().hasOnly([
+          'categoryId', 'name', 'description', 'price', 'imageUrl',
+          'isAvailable', 'hideWhenUnavailable', 'featured', 'updatedAt'
+        ])
+        && exists(/databases/$(database)/documents/categories/$(incoming().categoryId));
+      allow delete: if isAdmin() && isValidId(dishId);
+    }
+
+    // 3. Annaba Municipalities / Delivery Zones (public read, admin write)
+    match /delivery_zones/{zoneId} {
+      allow get: if isValidId(zoneId);
+      allow list: if true;
+      allow create: if isAdmin()
+        && isValidId(zoneId)
+        && isValidDeliveryZone(incoming())
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+      allow update: if isAdmin()
+        && isValidId(zoneId)
+        && isValidDeliveryZone(incoming())
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && incoming().diff(existing()).affectedKeys().hasOnly([
+          'municipalityName', 'deliveryFee', 'isActive', 'estimatedMinutes', 'updatedAt'
+        ]);
+      allow delete: if isAdmin() && isValidId(zoneId);
+    }
+
+    // 4. Customer Orders (STRICT PII ISOLATION: admin read/update/delete ONLY; validated guest create)
+    match /orders/{orderId} {
+      allow get: if isAdmin() && isValidId(orderId);
+      allow list: if isAdmin();
+      allow create: if isValidId(orderId)
+        && isValidOrder(incoming())
+        && incoming().status == 'received'
+        && incoming().adminNote == ''
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time
+        && (!exists(/databases/$(database)/documents/settings/restaurant)
+            || get(/databases/$(database)/documents/settings/restaurant).data.isDeliveryOpen == true)
+        && exists(/databases/$(database)/documents/delivery_zones/$(incoming().municipalityId))
+        && get(/databases/$(database)/documents/delivery_zones/$(incoming().municipalityId)).data.isActive == true
+        && get(/databases/$(database)/documents/delivery_zones/$(incoming().municipalityId)).data.deliveryFee == incoming().deliveryFee
+        && existsAfter(/databases/$(database)/documents/order_tracking/$(incoming().trackingKey));
+      allow update: if isAdmin()
+        && isValidId(orderId)
+        && isValidOrder(incoming())
+        && incoming().orderNumber == existing().orderNumber
+        && incoming().trackingKey == existing().trackingKey
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && incoming().diff(existing()).affectedKeys().hasOnly(['status', 'adminNote', 'updatedAt']);
+      allow delete: if isAdmin() && isValidId(orderId);
+    }
+
+    // 5. Real-Time Order Tracking (ZERO PII; unguessable SHA-256 trackingKey; NO public list)
+    match /order_tracking/{trackingKey} {
+      allow get: if isValidTrackingKey(trackingKey);
+      allow list: if isAdmin();
+      allow create: if isValidTrackingKey(trackingKey)
+        && isValidOrderTracking(incoming())
+        && incoming().status == 'received'
+        && incoming().statusNote == ''
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time
+        && existsAfter(/databases/$(database)/documents/orders/$(incoming().orderId))
+        && getAfter(/databases/$(database)/documents/orders/$(incoming().orderId)).data.trackingKey == trackingKey
+        && getAfter(/databases/$(database)/documents/orders/$(incoming().orderId)).data.orderNumber == incoming().orderNumber
+        && getAfter(/databases/$(database)/documents/orders/$(incoming().orderId)).data.total == incoming().total;
+      allow update: if isAdmin()
+        && isValidTrackingKey(trackingKey)
+        && isValidOrderTracking(incoming())
+        && incoming().orderId == existing().orderId
+        && incoming().orderNumber == existing().orderNumber
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && incoming().diff(existing()).affectedKeys().hasOnly(['status', 'statusNote', 'updatedAt']);
+      allow delete: if isAdmin() && isValidTrackingKey(trackingKey);
+    }
+
+    // 6. Customer Testimonials (published public read, admin full management)
+    match /testimonials/{testimonialId} {
+      allow get: if isValidId(testimonialId) && (isAdmin() || existing().isPublished == true);
+      allow list: if isAdmin() || existing().isPublished == true;
+      allow create: if isAdmin()
+        && isValidId(testimonialId)
+        && isValidTestimonial(incoming())
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+      allow update: if isAdmin()
+        && isValidId(testimonialId)
+        && isValidTestimonial(incoming())
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && incoming().diff(existing()).affectedKeys().hasOnly([
+          'customerName', 'customerArea', 'dishOrdered', 'rating',
+          'comment', 'isPublished', 'updatedAt'
+        ]);
+      allow delete: if isAdmin() && isValidId(testimonialId);
+    }
+
+    // 7. Restaurant Public Settings (public read, admin write)
+    match /settings/{settingId} {
+      allow get: if settingId == 'restaurant';
+      allow list: if false;
+      allow create: if isAdmin()
+        && settingId == 'restaurant'
+        && isValidRestaurantSettings(incoming())
+        && incoming().updatedAt == request.time;
+      allow update: if isAdmin()
+        && settingId == 'restaurant'
+        && isValidRestaurantSettings(incoming())
+        && incoming().updatedAt == request.time
+        && incoming().diff(existing()).affectedKeys().hasOnly([
+          'isDeliveryOpen', 'openingHours', 'phonePrimary',
+          'phoneWhatsapp', 'announcement', 'galleryImages', 'updatedAt'
+        ]);
+      allow delete: if false;
+    }
+
+    // 7. Admin Registry (strictly admin-only)
+    match /admins/{adminUid} {
+      allow get: if isAdmin() && isValidId(adminUid);
+      allow list: if isAdmin();
+      allow create: if isAdmin()
+        && isValidId(adminUid)
+        && isValidAdminUser(incoming())
+        && incoming().createdAt == request.time;
+      allow update: if false;
+      allow delete: if isAdmin() && isValidId(adminUid) && adminUid != request.auth.uid;
+    }
+  }
+}

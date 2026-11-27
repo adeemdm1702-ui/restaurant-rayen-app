@@ -1,0 +1,485 @@
+{
+  "entities": {
+    "Category": {
+      "title": "Category",
+      "description": "Food menu category managed by Restaurant Rayan admin.",
+      "type": "object",
+      "properties": {
+        "name": {
+          "type": "string",
+          "minLength": 2,
+          "maxLength": 60,
+          "description": "Arabic category name."
+        },
+        "description": {
+          "type": "string",
+          "maxLength": 200,
+          "description": "Short optional category description."
+        },
+        "sortOrder": {
+          "type": "number",
+          "description": "Display order integer."
+        },
+        "isActive": {
+          "type": "boolean",
+          "description": "Whether category is shown to customers."
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": ["name", "sortOrder", "isActive", "createdAt", "updatedAt"]
+    },
+    "Dish": {
+      "title": "Dish",
+      "description": "Menu dish item with real price, image, and availability status.",
+      "type": "object",
+      "properties": {
+        "categoryId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$",
+          "description": "Reference ID of parent category."
+        },
+        "name": {
+          "type": "string",
+          "minLength": 2,
+          "maxLength": 80,
+          "description": "Arabic dish title."
+        },
+        "description": {
+          "type": "string",
+          "maxLength": 350,
+          "description": "Arabic dish description."
+        },
+        "price": {
+          "type": "number",
+          "description": "Dish price in Algerian Dinar (DZD)."
+        },
+        "imageUrl": {
+          "type": "string",
+          "maxLength": 1200,
+          "description": "Real dish image path or HTTPS URL (empty if waiting for photo)."
+        },
+        "isAvailable": {
+          "type": "boolean",
+          "description": "Whether dish is currently available to order."
+        },
+        "hideWhenUnavailable": {
+          "type": "boolean",
+          "description": "If true, hide dish from customer menu when unavailable."
+        },
+        "featured": {
+          "type": "boolean",
+          "description": "Highlight dish on homepage."
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": [
+        "categoryId",
+        "name",
+        "description",
+        "price",
+        "imageUrl",
+        "isAvailable",
+        "hideWhenUnavailable",
+        "featured",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "DeliveryZone": {
+      "title": "DeliveryZone",
+      "description": "Annaba municipality delivery configuration managed by admin.",
+      "type": "object",
+      "properties": {
+        "municipalityName": {
+          "type": "string",
+          "minLength": 2,
+          "maxLength": 80,
+          "description": "Municipality name in Wilaya of Annaba."
+        },
+        "deliveryFee": {
+          "type": "number",
+          "description": "Admin-defined delivery fee in DZD."
+        },
+        "isActive": {
+          "type": "boolean",
+          "description": "Whether delivery to this municipality is currently enabled."
+        },
+        "estimatedMinutes": {
+          "type": "string",
+          "maxLength": 40,
+          "description": "Optional estimated delivery time label."
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": [
+        "municipalityName",
+        "deliveryFee",
+        "isActive",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "Order": {
+      "title": "Order",
+      "description": "Private customer order record containing customer PII, readable and manageable strictly by Admin.",
+      "type": "object",
+      "properties": {
+        "orderNumber": {
+          "type": "string",
+          "minLength": 8,
+          "maxLength": 32,
+          "pattern": "^RYN-[A-Z0-9\\-]+$",
+          "description": "Unique non-sequential human-readable order number."
+        },
+        "trackingKey": {
+          "type": "string",
+          "minLength": 32,
+          "maxLength": 128,
+          "pattern": "^[a-f0-9]+$",
+          "description": "SHA-256 hex digest of orderNumber + normalizedPhone used as order_tracking document ID."
+        },
+        "customerName": {
+          "type": "string",
+          "minLength": 2,
+          "maxLength": 80
+        },
+        "customerPhone": {
+          "type": "string",
+          "minLength": 8,
+          "maxLength": 24
+        },
+        "normalizedPhone": {
+          "type": "string",
+          "minLength": 8,
+          "maxLength": 20,
+          "pattern": "^[0-9]+$"
+        },
+        "municipalityId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "municipalityName": {
+          "type": "string",
+          "minLength": 2,
+          "maxLength": 80
+        },
+        "address": {
+          "type": "string",
+          "minLength": 4,
+          "maxLength": 300
+        },
+        "notes": {
+          "type": "string",
+          "maxLength": 400
+        },
+        "items": {
+          "type": "array",
+          "description": "Bounded list (1..30) of ordered dish line items."
+        },
+        "subtotal": {
+          "type": "number"
+        },
+        "deliveryFee": {
+          "type": "number"
+        },
+        "total": {
+          "type": "number"
+        },
+        "status": {
+          "type": "string",
+          "enum": [
+            "received",
+            "confirmed",
+            "pending_processing",
+            "preparing",
+            "shipped",
+            "delivered",
+            "cancelled"
+          ]
+        },
+        "adminNote": {
+          "type": "string",
+          "maxLength": 250
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": [
+        "orderNumber",
+        "trackingKey",
+        "customerName",
+        "customerPhone",
+        "normalizedPhone",
+        "municipalityId",
+        "municipalityName",
+        "address",
+        "notes",
+        "items",
+        "subtotal",
+        "deliveryFee",
+        "total",
+        "status",
+        "adminNote",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "OrderTracking": {
+      "title": "OrderTracking",
+      "description": "Zero-PII order status document keyed by unguessable SHA-256(orderNumber + normalizedPhone) for real-time customer tracking.",
+      "type": "object",
+      "properties": {
+        "orderId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "orderNumber": {
+          "type": "string",
+          "minLength": 8,
+          "maxLength": 32,
+          "pattern": "^RYN-[A-Z0-9\\-]+$"
+        },
+        "municipalityName": {
+          "type": "string",
+          "minLength": 2,
+          "maxLength": 80
+        },
+        "items": {
+          "type": "array",
+          "description": "Bounded summary list (1..30) of ordered dishes."
+        },
+        "subtotal": {
+          "type": "number"
+        },
+        "deliveryFee": {
+          "type": "number"
+        },
+        "total": {
+          "type": "number"
+        },
+        "status": {
+          "type": "string",
+          "enum": [
+            "received",
+            "confirmed",
+            "pending_processing",
+            "preparing",
+            "shipped",
+            "delivered",
+            "cancelled"
+          ]
+        },
+        "statusNote": {
+          "type": "string",
+          "maxLength": 250
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": [
+        "orderId",
+        "orderNumber",
+        "municipalityName",
+        "items",
+        "subtotal",
+        "deliveryFee",
+        "total",
+        "status",
+        "statusNote",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "RestaurantSettings": {
+      "title": "RestaurantSettings",
+      "description": "Restaurant public configuration editable only by Admin.",
+      "type": "object",
+      "properties": {
+        "isDeliveryOpen": {
+          "type": "boolean"
+        },
+        "openingHours": {
+          "type": "string",
+          "maxLength": 120
+        },
+        "phonePrimary": {
+          "type": "string",
+          "maxLength": 30
+        },
+        "phoneWhatsapp": {
+          "type": "string",
+          "maxLength": 30
+        },
+        "announcement": {
+          "type": "string",
+          "maxLength": 220
+        },
+        "galleryImages": {
+          "type": "array",
+          "description": "Bounded list (0..12) of real restaurant photo URLs."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": [
+        "isDeliveryOpen",
+        "openingHours",
+        "phonePrimary",
+        "phoneWhatsapp",
+        "announcement",
+        "galleryImages",
+        "updatedAt"
+      ]
+    },
+    "Testimonial": {
+      "title": "Testimonial",
+      "description": "Real customer review managed by Restaurant Rayan admin and displayed on the homepage.",
+      "type": "object",
+      "properties": {
+        "customerName": {
+          "type": "string",
+          "minLength": 2,
+          "maxLength": 60,
+          "description": "Customer display name."
+        },
+        "customerArea": {
+          "type": "string",
+          "maxLength": 60,
+          "description": "Optional municipality or neighborhood in Annaba."
+        },
+        "dishOrdered": {
+          "type": "string",
+          "maxLength": 80,
+          "description": "Optional dish name mentioned by the customer."
+        },
+        "rating": {
+          "type": "number",
+          "description": "Star rating integer from 1 to 5."
+        },
+        "comment": {
+          "type": "string",
+          "minLength": 5,
+          "maxLength": 450,
+          "description": "Customer review text in Arabic."
+        },
+        "isPublished": {
+          "type": "boolean",
+          "description": "Whether the review is visible on the public homepage."
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": [
+        "customerName",
+        "customerArea",
+        "dishOrdered",
+        "rating",
+        "comment",
+        "isPublished",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "AdminUser": {
+      "title": "AdminUser",
+      "description": "Authorized admin profile linked to Firebase Auth UID.",
+      "type": "object",
+      "properties": {
+        "email": {
+          "type": "string",
+          "maxLength": 160
+        },
+        "role": {
+          "type": "string",
+          "enum": ["admin"]
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": ["email", "role", "createdAt"]
+    }
+  },
+  "firestore": {
+    "/categories/{categoryId}": {
+      "schema": { "$ref": "#/entities/Category" },
+      "description": "Food menu categories (public read, admin write)."
+    },
+    "/dishes/{dishId}": {
+      "schema": { "$ref": "#/entities/Dish" },
+      "description": "Food menu dishes (public read, admin write)."
+    },
+    "/delivery_zones/{zoneId}": {
+      "schema": { "$ref": "#/entities/DeliveryZone" },
+      "description": "Annaba municipalities and admin-configured delivery fees (public read, admin write)."
+    },
+    "/orders/{orderId}": {
+      "schema": { "$ref": "#/entities/Order" },
+      "description": "Private customer orders containing PII (guest validated create with atomic tracking creation; strictly admin read/update/delete)."
+    },
+    "/order_tracking/{trackingKey}": {
+      "schema": { "$ref": "#/entities/OrderTracking" },
+      "description": "Zero-PII real-time tracking records keyed by SHA-256(orderNumber + normalizedPhone). Single-document get only; list strictly admin-only."
+    },
+    "/testimonials/{testimonialId}": {
+      "schema": { "$ref": "#/entities/Testimonial" },
+      "description": "Customer reviews displayed on the homepage (published public read, admin full CRUD)."
+    },
+    "/settings/{settingId}": {
+      "schema": { "$ref": "#/entities/RestaurantSettings" },
+      "description": "Restaurant Rayan public settings managed by admin."
+    },
+    "/admins/{adminUid}": {
+      "schema": { "$ref": "#/entities/AdminUser" },
+      "description": "Admin RBAC registry strictly restricted to existing admins."
+    }
+  }
+}

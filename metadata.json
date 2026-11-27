@@ -1,0 +1,8 @@
+{
+  "name": "Restaurant Rayen",
+  "description": "مطعم ريان – Restaurant Rayen في سيدي إبراهيم، ولاية عنابة، الجزائر. قائمة الطعام، الطلب المباشر، التوصيل وتتبع الطلبات.",
+  "requestFramePermissions": [],
+  "majorCapabilities": [
+    "MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"
+  ]
+}
